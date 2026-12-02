@@ -185,7 +185,9 @@ TLS certificates to watch for expiry, keyed by host:
   "blog": {
     "certificates": {
       "example.com": { "alert": {} },
-      "mail.example.com:993": { "alert": { "severity": "critical" } }
+      "mail.example.com:993": { "alert": { "severity": "critical" } },
+      "mail.example.com:587": { "starttls": true, "protocol": "smtp" },
+      "ldap.example.com:389": { "starttls": true, "protocol": "ldap" }
     }
   }
 }
@@ -195,18 +197,29 @@ TLS certificates to watch for expiry, keyed by host:
 | --- | --- | --- |
 | `certificates.every` | `"6h"` | How often certificates are checked. Shared by all apps. |
 | `certificates.warnBefore` | `"14d"` | How long before expiry it becomes a problem. Shared by all apps. |
+| `starttls` | `false` | Speak STARTTLS before the handshake. |
+| `protocol` | | `"smtp"` or `"ldap"`. Required when `starttls` is true, and rejected otherwise. |
 | `alert` | none | A [state alert](#alerts). |
 
 The key is `host` or `host:port`, without `https://` or a path. The port
 defaults to `443`; give another one for other TLS services, like IMAP on
 `993`.
 
+The handshake starts on the first byte. That covers HTTPS, and implicit TLS
+on other ports: LDAPS on `636`, SMTPS on `465`, IMAP on `993`.
+
+SMTP on `587` and LDAP on `389` wait for STARTTLS. Set `starttls` and name
+the protocol. The check speaks that prelude, then verifies the certificate
+the same way. A server that refuses the upgrade fails the check, and its
+reply is the error.
+
 A certificate is a problem when:
 
 - it expires within `warnBefore`;
-- the check fails: no connection, no answer within 10 seconds, or a handshake
-  that fails. An expired certificate, one not trusted by the OS, or one for
-  another host name all fail the handshake.
+- the check fails: no connection, no answer within 10 seconds, a STARTTLS
+  prelude the server refuses, or a handshake that fails. An expired
+  certificate, one not trusted by the OS, or one for another host name all
+  fail the handshake.
 
 Six hours is plenty: the point is to notice a renewal that stopped working,
 weeks before the certificate actually expires.
