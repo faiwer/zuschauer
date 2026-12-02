@@ -10,7 +10,7 @@ use crate::store::store;
 
 use super::expiry::not_after;
 use super::outcome::record;
-use super::protocols::smtp;
+use super::protocols::{ldap, smtp};
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -52,17 +52,13 @@ pub async fn run(
 }
 
 /// When the certificate expires. An expired, untrusted or misnamed
-/// certificate fails the handshake and comes back as `Err`. LDAP STARTTLS
-/// is not implemented and fails before connecting.
+/// certificate fails the handshake and comes back as `Err`.
 async fn expires_at(target: &HostPort, protocol: Option<StartTls>) -> Result<Timestamp, String> {
-    if protocol == Some(StartTls::Ldap) {
-        return Err("ldap STARTTLS is not implemented".to_owned());
-    }
     let der = timeout(TIMEOUT, async {
-        if protocol == Some(StartTls::Smtp) {
-            smtp::certificate(target).await
-        } else {
-            certificate(target).await
+        match protocol {
+            Some(StartTls::Ldap) => ldap::certificate(target).await,
+            Some(StartTls::Smtp) => smtp::certificate(target).await,
+            None => certificate(target).await,
         }
     })
     .await
@@ -71,16 +67,4 @@ async fn expires_at(target: &HostPort, protocol: Option<StartTls>) -> Result<Tim
     let seconds = not_after(&der).ok_or("can't read the certificate's expiry date")?;
     // Certificates valid until 9999 exist; they're simply "far away".
     Ok(Timestamp::try_from(seconds.max(0)).unwrap_or(Timestamp::MAX))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn ldap_starttls_is_not_implemented() {
-        let target = HostPort::try_from("ldap.example.com:389".to_owned()).unwrap();
-        let ldap = expires_at(&target, Some(StartTls::Ldap)).await.unwrap_err();
-        assert_eq!(ldap, "ldap STARTTLS is not implemented");
-    }
 }
