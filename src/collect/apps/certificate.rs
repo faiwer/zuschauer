@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use crate::alerts::{Observation, observe};
-use crate::config::{App, AppCertificate, CertificatesConfig};
+use crate::config::{App, AppCertificate, CertificatesConfig, StartTls};
 use crate::http::{HostPort, certificate, describe};
 use crate::model::{EntityId, Timestamp, now};
 use crate::store::store;
@@ -31,7 +31,7 @@ pub async fn run(
     loop {
         ticker.tick().await;
         let mut observation = Observation::Fine;
-        let outcome = expires_at(target).await.map(|at| {
+        let outcome = expires_at(target, watched.protocol).await.map(|at| {
             let left = Duration::from_secs(at.saturating_sub(now()).into());
             if left < config.warn_before {
                 let days = left.as_secs() / 86400;
@@ -51,8 +51,12 @@ pub async fn run(
 }
 
 /// When the certificate expires. An expired, untrusted or misnamed
-/// certificate fails the handshake and comes back as `Err`.
-async fn expires_at(target: &HostPort) -> Result<Timestamp, String> {
+/// certificate fails the handshake and comes back as `Err`. A STARTTLS
+/// `protocol` fails before connecting; those preludes are not implemented.
+async fn expires_at(target: &HostPort, protocol: Option<StartTls>) -> Result<Timestamp, String> {
+    if let Some(protocol) = protocol {
+        return Err(format!("{protocol} STARTTLS is not implemented"));
+    }
     let der = timeout(TIMEOUT, certificate(target))
         .await
         .map_err(|_| format!("no response within {}", humantime::format_duration(TIMEOUT)))?
@@ -60,4 +64,18 @@ async fn expires_at(target: &HostPort) -> Result<Timestamp, String> {
     let seconds = not_after(&der).ok_or("can't read the certificate's expiry date")?;
     // Certificates valid until 9999 exist; they're simply "far away".
     Ok(Timestamp::try_from(seconds.max(0)).unwrap_or(Timestamp::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn starttls_is_not_implemented() {
+        let target = HostPort::try_from("mail.example.com:587".to_owned()).unwrap();
+        let smtp = expires_at(&target, Some(StartTls::Smtp)).await.unwrap_err();
+        assert_eq!(smtp, "smtp STARTTLS is not implemented");
+        let ldap = expires_at(&target, Some(StartTls::Ldap)).await.unwrap_err();
+        assert_eq!(ldap, "ldap STARTTLS is not implemented");
+    }
 }

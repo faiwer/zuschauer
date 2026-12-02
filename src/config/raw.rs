@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::http::Url;
 
-use super::types::{Celsius, Dur, OutputFrom, Percent, Severity};
+use super::types::{Celsius, Dur, OutputFrom, Percent, Severity, StartTls};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -101,7 +101,7 @@ pub struct RawApp {
     pub containers: Option<BTreeMap<String, RawWatched>>,
     pub health_checks: Option<Vec<RawHealthCheck>>,
     /// Keyed by `host[:port]`.
-    pub certificates: Option<BTreeMap<String, RawWatched>>,
+    pub certificates: Option<BTreeMap<String, RawCertificate>>,
     /// Keyed by systemd unit on Linux, launchd label on macOS.
     pub services: Option<BTreeMap<String, RawService>>,
     /// Keyed by name.
@@ -176,6 +176,15 @@ pub struct RawRestarts {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct RawWatched {
     pub alert: Option<RawAlert>,
+}
+
+/// A TLS certificate. `protocol` is only valid when `starttls` is true.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct RawCertificate {
+    pub alert: Option<RawAlert>,
+    pub starttls: Option<bool>,
+    pub protocol: Option<StartTls>,
 }
 
 #[derive(Debug, Deserialize)]

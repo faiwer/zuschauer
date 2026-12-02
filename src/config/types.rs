@@ -149,6 +149,23 @@ impl fmt::Display for Severity {
     }
 }
 
+/// Plaintext protocol spoken before a STARTTLS upgrade.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StartTls {
+    Ldap,
+    Smtp,
+}
+
+impl fmt::Display for StartTls {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Ldap => "ldap",
+            Self::Smtp => "smtp",
+        })
+    }
+}
+
 /// Which end of a command's output to keep.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]

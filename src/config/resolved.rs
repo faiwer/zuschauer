@@ -9,7 +9,7 @@ use crate::cron::{Schedule, format_local};
 use crate::http::{HostPort, Url};
 use crate::model::now;
 
-use super::types::{Dur, OutputFrom, Severity};
+use super::types::{Dur, OutputFrom, Severity, StartTls};
 
 #[derive(Debug)]
 pub struct Config {
@@ -170,6 +170,9 @@ pub struct AppContainer {
 #[derive(Debug)]
 pub struct AppCertificate {
     pub target: HostPort,
+    /// Set only when `starttls` is true: the plaintext protocol spoken before
+    /// the TLS upgrade. `None` is TLS from the first byte.
+    pub protocol: Option<StartTls>,
     pub alert: Option<Alert>,
 }
 

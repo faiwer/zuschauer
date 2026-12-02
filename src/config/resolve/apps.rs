@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
-use crate::config::raw::{RawApp, RawHealthCheck};
+use crate::config::raw::{RawApp, RawHealthCheck, RawWatched};
 use crate::config::resolved::{App, AppCertificate, AppContainer, HealthCheck, ServicesConfig};
 use crate::config::types::Dur;
 use crate::http::HostPort;
@@ -81,9 +81,23 @@ fn app(
             format!("{id}/{target}"),
             format!("{name} certificate {target}"),
         );
+        let starttls = raw.starttls.unwrap_or(false);
+        let protocol = match (starttls, raw.protocol) {
+            (false, Some(_)) => {
+                errors.push(format!("{at}.protocol: only valid with starttls"));
+                None
+            }
+            (true, None) => {
+                errors.push(format!("{at}.protocol: required with starttls"));
+                None
+            }
+            (false, None) => None,
+            (true, protocol) => protocol,
+        };
         certificates.push(AppCertificate {
-            alert: watched_alert(&at, raw, names, errors),
+            alert: watched_alert(&at, RawWatched { alert: raw.alert }, names, errors),
             target,
+            protocol,
         });
     }
 
@@ -292,6 +306,37 @@ mod tests {
         ))
         .unwrap_err();
         // The same host twice (443 is the default), a path.
+        assert_eq!(errors.len(), 2, "{errors:#?}");
+    }
+
+    #[test]
+    fn checks_starttls() {
+        use crate::config::StartTls;
+
+        let config = resolve(parse(
+            r#"{
+                "listen": "127.0.0.1:9100",
+                "apps": { "site": { "certificates": {
+                    "mail.example.com:587": { "starttls": true, "protocol": "smtp" }
+                } } }
+            }"#,
+        ))
+        .unwrap();
+        let cert = &config.apps[0].certificates[0];
+        assert_eq!(cert.target.port, 587);
+        assert_eq!(cert.protocol, Some(StartTls::Smtp));
+
+        let errors = resolve(parse(
+            r#"{
+                "listen": "127.0.0.1:9100",
+                "apps": { "site": { "certificates": {
+                    "ldap.example.com:389": { "starttls": true },
+                    "mail.example.com:587": { "starttls": false, "protocol": "smtp" }
+                } } }
+            }"#,
+        ))
+        .unwrap_err();
+        // STARTTLS without a protocol, and a protocol without STARTTLS.
         assert_eq!(errors.len(), 2, "{errors:#?}");
     }
 

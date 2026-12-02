@@ -2,7 +2,7 @@
 //!
 //! - `raw`: serde types that mirror the file
 //! - `types`: value types parsed from strings (`Percent`, `Celsius`, `Dur`,
-//!   `Severity`, `OutputFrom`)
+//!   `Severity`, `OutputFrom`, `StartTls`)
 //! - `resolve`: `RawConfig` → `Config`, defaults and validation
 //! - `resolved`: the final `Config`
 //! - `load`: read, parse, resolve
@@ -22,7 +22,7 @@ pub use resolved::{
     DockerConfig, HealthCheck, Heartbeat, HostConfig, Metric, Mount, Notifier, NotifierKind, Ntfy,
     OutputSlice, RestartLimit, Sensor, ServicesConfig, WEBHOOK_VARIABLES, Webhook,
 };
-pub use types::{Dur, OutputFrom, Severity};
+pub use types::{Dur, OutputFrom, Severity, StartTls};
 #[expect(unused_imports, reason = "public API, not consumed yet")]
 pub use {
     error::LoadError,
