@@ -10,6 +10,7 @@ use crate::store::store;
 
 use super::expiry::not_after;
 use super::outcome::record;
+use super::protocols::smtp;
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -51,16 +52,22 @@ pub async fn run(
 }
 
 /// When the certificate expires. An expired, untrusted or misnamed
-/// certificate fails the handshake and comes back as `Err`. A STARTTLS
-/// `protocol` fails before connecting; those preludes are not implemented.
+/// certificate fails the handshake and comes back as `Err`. LDAP STARTTLS
+/// is not implemented and fails before connecting.
 async fn expires_at(target: &HostPort, protocol: Option<StartTls>) -> Result<Timestamp, String> {
-    if let Some(protocol) = protocol {
-        return Err(format!("{protocol} STARTTLS is not implemented"));
+    if protocol == Some(StartTls::Ldap) {
+        return Err("ldap STARTTLS is not implemented".to_owned());
     }
-    let der = timeout(TIMEOUT, certificate(target))
-        .await
-        .map_err(|_| format!("no response within {}", humantime::format_duration(TIMEOUT)))?
-        .map_err(|e| describe(&e))?;
+    let der = timeout(TIMEOUT, async {
+        if protocol == Some(StartTls::Smtp) {
+            smtp::certificate(target).await
+        } else {
+            certificate(target).await
+        }
+    })
+    .await
+    .map_err(|_| format!("no response within {}", humantime::format_duration(TIMEOUT)))?
+    .map_err(|e| describe(&e))?;
     let seconds = not_after(&der).ok_or("can't read the certificate's expiry date")?;
     // Certificates valid until 9999 exist; they're simply "far away".
     Ok(Timestamp::try_from(seconds.max(0)).unwrap_or(Timestamp::MAX))
@@ -71,10 +78,8 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn starttls_is_not_implemented() {
-        let target = HostPort::try_from("mail.example.com:587".to_owned()).unwrap();
-        let smtp = expires_at(&target, Some(StartTls::Smtp)).await.unwrap_err();
-        assert_eq!(smtp, "smtp STARTTLS is not implemented");
+    async fn ldap_starttls_is_not_implemented() {
+        let target = HostPort::try_from("ldap.example.com:389".to_owned()).unwrap();
         let ldap = expires_at(&target, Some(StartTls::Ldap)).await.unwrap_err();
         assert_eq!(ldap, "ldap STARTTLS is not implemented");
     }

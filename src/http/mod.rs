@@ -17,5 +17,5 @@ mod url;
 pub use client::{get_head, post_json, request};
 pub use request::{RESERVED_HEADERS, send_get};
 pub use response::{Head, Response, read_all};
-pub use tls::{certificate, describe};
+pub use tls::{certificate, describe, handshake};
 pub use url::{HostPort, Url};

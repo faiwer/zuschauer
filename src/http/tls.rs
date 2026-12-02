@@ -38,7 +38,13 @@ pub fn server_name(host: &str) -> io::Result<ServerName<'static>> {
 /// Has no timeout of its own.
 pub async fn certificate(target: &HostPort) -> io::Result<CertificateDer<'static>> {
     let tcp = TcpStream::connect((target.host.as_str(), target.port)).await?;
-    let tls = connector().connect(server_name(&target.host)?, tcp).await?;
+    handshake(tcp, &target.host).await
+}
+
+/// Verifies the certificate on an already connected socket and returns it.
+/// SMTP STARTTLS speaks its prelude first, then calls this.
+pub async fn handshake(tcp: TcpStream, host: &str) -> io::Result<CertificateDer<'static>> {
+    let tls = connector().connect(server_name(host)?, tcp).await?;
     let (_, connection) = tls.get_ref();
     connection
         .peer_certificates()
